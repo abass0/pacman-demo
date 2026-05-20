@@ -1,0 +1,86 @@
+---
+# Purpose: MongoDB deployment for Pacman DEV environment
+# Why: Database for high scores and game data
+# Dependencies: None
+# Storage: Ephemeral - data lost on pod restart (acceptable for dev)
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mongodb
+  namespace: dev
+  labels:
+    app: pacman
+    component: database
+    environment: dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: pacman
+      component: database
+      environment: dev
+  template:
+    metadata:
+      labels:
+        app: pacman
+        component: database
+        environment: dev
+    spec:
+      containers:
+      - name: mongodb
+        image: docker.io/mongo:5.0
+        ports:
+        - name: mongodb
+          containerPort: 27017
+          protocol: TCP
+        env:
+        - name: MONGO_INITDB_DATABASE
+          value: pacman
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            cpu: 500m
+            memory: 512Mi
+        volumeMounts:
+        - name: mongodb-data
+          mountPath: /data/db
+        livenessProbe:
+          tcpSocket:
+            port: 27017
+          initialDelaySeconds: 30
+          timeoutSeconds: 5
+          periodSeconds: 10
+        readinessProbe:
+          tcpSocket:
+            port: 27017
+          initialDelaySeconds: 10
+          timeoutSeconds: 5
+          periodSeconds: 5
+      volumes:
+      - name: mongodb-data
+        emptyDir: {}  # Ephemeral storage
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mongodb
+  namespace: dev
+  labels:
+    app: pacman
+    component: database
+    environment: dev
+spec:
+  selector:
+    app: pacman
+    component: database
+    environment: dev
+  ports:
+  - name: mongodb
+    port: 27017
+    targetPort: 27017
+    protocol: TCP
+  type: ClusterIP

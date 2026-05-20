@@ -1,0 +1,26 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pacman
+  namespace: prod
+  labels:
+    app: pacman
+    environment: prod
+    app.kubernetes.io/name: pacman
+  annotations:
+    description: "Pacman production service"
+spec:
+  selector:
+    app: pacman
+    environment: prod
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  type: ClusterIP
+  sessionAffinity: ClientIP  # Session persistence for production
+  sessionAffinityConfig:
+    clientIP:
+      timeoutSeconds: 10800

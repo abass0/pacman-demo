@@ -1,0 +1,59 @@
+---
+# Purpose: Tag image in ImageStream for environment promotion
+# Why: Create environment-specific tags (dev, qa-v1, prod-v1) from source tag
+# Dependencies: ImageStream (pacman), source tag must exist
+# Image Promotion: This enables promoting images between environments without rebuilding
+
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: tag-image
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-task
+  annotations:
+    description: "Tag image in ImageStream for promotion"
+spec:
+  params:
+  - name: imagestream
+    type: string
+    description: "Name of the ImageStream"
+    default: "pacman"
+  - name: namespace
+    type: string
+    description: "Namespace of the ImageStream"
+    default: "pacman"
+  - name: source-tag
+    type: string
+    description: "Source tag to promote"
+    default: "latest"
+  - name: target-tag
+    type: string
+    description: "Target tag to create"
+  steps:
+  - name: tag
+    image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+    script: |
+      #!/bin/bash
+      set -e
+
+      IMAGESTREAM="$(params.imagestream)"
+      NAMESPACE="$(params.namespace)"
+      SOURCE_TAG="$(params.source-tag)"
+      TARGET_TAG="$(params.target-tag)"
+
+      echo "==============================================="
+      echo "Tagging image for promotion"
+      echo "ImageStream: ${IMAGESTREAM}"
+      echo "Namespace: ${NAMESPACE}"
+      echo "${SOURCE_TAG} → ${TARGET_TAG}"
+      echo "==============================================="
+
+      # Tag the image
+      oc tag ${IMAGESTREAM}:${SOURCE_TAG} ${IMAGESTREAM}:${TARGET_TAG} -n ${NAMESPACE}
+
+      echo "✓ Image tagged successfully"
+
+      # Show tag details
+      oc describe istag ${IMAGESTREAM}:${TARGET_TAG} -n ${NAMESPACE} | grep -E "Image Name|Docker Image"

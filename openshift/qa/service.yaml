@@ -1,0 +1,20 @@
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: pacman
+  namespace: qa
+  labels:
+    app: pacman
+    environment: qa
+    app.kubernetes.io/name: pacman
+spec:
+  selector:
+    app: pacman
+    environment: qa
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  type: ClusterIP

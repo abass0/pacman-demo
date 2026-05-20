@@ -1,0 +1,75 @@
+---
+# Purpose: Template to create PipelineRun from webhook trigger
+# Why: Instantiates pipeline with parameters from TriggerBinding
+# Dependencies: Pipeline (pacman-build-deploy), TriggerBinding
+# Creates: PipelineRun with unique name including timestamp
+
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerTemplate
+metadata:
+  name: pacman-pipeline-template
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-trigger
+  annotations:
+    description: "Create PipelineRun from webhook event"
+spec:
+  params:
+  - name: git-url
+    description: "Git repository URL"
+  - name: git-revision
+    description: "Git commit SHA"
+  - name: git-repo-name
+    description: "Repository name"
+    default: "pacman"
+  - name: git-ref
+    description: "Git reference (branch)"
+    default: "refs/heads/main"
+  - name: commit-message
+    description: "Commit message"
+    default: "No message"
+  - name: committer-name
+    description: "Committer name"
+    default: "Unknown"
+
+  resourcetemplates:
+  # Create PipelineRun
+  - apiVersion: tekton.dev/v1beta1
+    kind: PipelineRun
+    metadata:
+      # Unique name with timestamp
+      generateName: pacman-build-deploy-run-
+      namespace: pacman
+      labels:
+        app: pacman
+        tekton.dev/pipeline: pacman-build-deploy
+        git.commit: $(tt.params.git-revision)
+      annotations:
+        git.repository: $(tt.params.git-url)
+        git.branch: $(tt.params.git-ref)
+        git.commit.message: $(tt.params.commit-message)
+        git.committer: $(tt.params.committer-name)
+    spec:
+      pipelineRef:
+        name: pacman-build-deploy
+      params:
+      - name: git-url
+        value: $(tt.params.git-url)
+      - name: git-revision
+        value: $(tt.params.git-revision)
+      - name: app-name
+        value: pacman
+      - name: image-namespace
+        value: pacman
+      workspaces:
+      - name: shared-workspace
+        volumeClaimTemplate:
+          spec:
+            accessModes:
+            - ReadWriteOnce
+            resources:
+              requests:
+                storage: 1Gi
+      serviceAccountName: pipeline
+      timeout: 1h0m0s

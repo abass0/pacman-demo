@@ -1,0 +1,66 @@
+---
+# Purpose: HTTP endpoint to receive GitHub webhooks
+# Why: Listens for push events and triggers pipeline
+# Dependencies: TriggerBinding, TriggerTemplate, ServiceAccount
+# Exposes: Route for GitHub webhook configuration
+# Security: Uses ServiceAccount with limited RBAC permissions
+
+apiVersion: triggers.tekton.dev/v1beta1
+kind: EventListener
+metadata:
+  name: pacman-webhook-listener
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-eventlistener
+  annotations:
+    description: "Webhook endpoint for GitHub push events"
+spec:
+  serviceAccountName: tekton-triggers-sa
+  triggers:
+  - name: github-push-trigger
+    bindings:
+    - ref: pacman-github-binding
+    template:
+      ref: pacman-pipeline-template
+    # Optional: Filter to only trigger on main branch pushes
+    interceptors:
+    - ref:
+        name: github
+      params:
+      - name: eventTypes
+        value:
+        - push
+    # Optional: Validate webhook secret (configure in GitHub)
+    # - name: secretRef
+    #   value:
+    #     secretName: github-webhook-secret
+    #     secretKey: secretToken
+
+---
+# Purpose: Expose EventListener via OpenShift Route
+# Why: Make webhook endpoint accessible from GitHub
+# Dependencies: EventListener service (created automatically)
+# URL Format: https://el-pacman-webhook-listener-pacman.apps.<cluster-domain>
+
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: pacman-webhook
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: webhook-route
+  annotations:
+    description: "Public webhook endpoint for GitHub"
+spec:
+  to:
+    kind: Service
+    name: el-pacman-webhook-listener  # EventListener service name
+    weight: 100
+  port:
+    targetPort: http-listener
+  tls:
+    termination: edge
+    insecureEdgeTerminationPolicy: Redirect
+  wildcardPolicy: None

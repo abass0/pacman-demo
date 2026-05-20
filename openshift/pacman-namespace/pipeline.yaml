@@ -1,0 +1,229 @@
+---
+# Purpose: Main CI/CD pipeline for Pacman application
+# Why: Orchestrates build, test, deploy, and promotion across environments
+# Dependencies: All tasks (git-clone, build-s2i, deploy-to-environment, tag-image)
+# Flow: Build → Deploy to Dev → (Optional) Promote to QA
+# Production promotion is manual via separate pipeline or oc command
+
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: pacman-build-deploy
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-pipeline
+  annotations:
+    description: "Complete CI/CD pipeline: build image and deploy to dev"
+spec:
+  params:
+  - name: git-url
+    type: string
+    description: "Git repository URL"
+    default: "https://github.com/abass0/pacman"
+  - name: git-revision
+    type: string
+    description: "Git revision to build"
+    default: "main"
+  - name: app-name
+    type: string
+    description: "Application name"
+    default: "pacman"
+  - name: image-namespace
+    type: string
+    description: "Namespace for ImageStream and BuildConfig"
+    default: "pacman"
+
+  workspaces:
+  - name: shared-workspace
+    description: "Shared workspace for source code"
+
+  tasks:
+  # Task 1: Clone source code
+  - name: fetch-repository
+    taskRef:
+      name: git-clone
+    workspaces:
+    - name: output
+      workspace: shared-workspace
+    params:
+    - name: url
+      value: $(params.git-url)
+    - name: revision
+      value: $(params.git-revision)
+    - name: subdirectory
+      value: "source"
+
+  # Task 2: Build container image using S2I
+  - name: build-image
+    taskRef:
+      name: build-s2i
+    runAfter:
+    - fetch-repository
+    params:
+    - name: buildconfig
+      value: $(params.app-name)
+    - name: namespace
+      value: $(params.image-namespace)
+
+  # Task 3: Tag image as 'dev' for development environment
+  - name: tag-for-dev
+    taskRef:
+      name: tag-image
+    runAfter:
+    - build-image
+    params:
+    - name: imagestream
+      value: $(params.app-name)
+    - name: namespace
+      value: $(params.image-namespace)
+    - name: source-tag
+      value: "latest"
+    - name: target-tag
+      value: "dev"
+
+  # Task 4: Deploy to dev environment
+  - name: deploy-to-dev
+    taskRef:
+      name: deploy-to-environment
+    runAfter:
+    - tag-for-dev
+    params:
+    - name: app-name
+      value: $(params.app-name)
+    - name: target-namespace
+      value: "dev"
+    - name: image-tag
+      value: "dev"
+    - name: image-namespace
+      value: $(params.image-namespace)
+
+---
+# Purpose: Promotion pipeline for QA environment
+# Why: Separate pipeline for controlled QA promotion (can add approval steps)
+# Dependencies: ImageStream with source tag, QA deployment
+
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: pacman-promote-qa
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-pipeline
+  annotations:
+    description: "Promote tested image to QA environment"
+spec:
+  params:
+  - name: app-name
+    type: string
+    description: "Application name"
+    default: "pacman"
+  - name: image-namespace
+    type: string
+    description: "Namespace for ImageStream"
+    default: "pacman"
+  - name: source-tag
+    type: string
+    description: "Source tag to promote (usually 'dev')"
+    default: "dev"
+  - name: qa-tag
+    type: string
+    description: "QA tag to create (e.g., qa-v1.0.0)"
+    default: "qa"
+
+  tasks:
+  # Tag image for QA
+  - name: tag-for-qa
+    taskRef:
+      name: tag-image
+    params:
+    - name: imagestream
+      value: $(params.app-name)
+    - name: namespace
+      value: $(params.image-namespace)
+    - name: source-tag
+      value: $(params.source-tag)
+    - name: target-tag
+      value: $(params.qa-tag)
+
+  # Deploy to QA
+  - name: deploy-to-qa
+    taskRef:
+      name: deploy-to-environment
+    runAfter:
+    - tag-for-qa
+    params:
+    - name: app-name
+      value: $(params.app-name)
+    - name: target-namespace
+      value: "qa"
+    - name: image-tag
+      value: $(params.qa-tag)
+    - name: image-namespace
+      value: $(params.image-namespace)
+
+---
+# Purpose: Promotion pipeline for Production environment
+# Why: Separate manual pipeline for production deployment with approval gate
+# Dependencies: ImageStream with QA tag, Production deployment
+
+apiVersion: tekton.dev/v1beta1
+kind: Pipeline
+metadata:
+  name: pacman-promote-prod
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-pipeline
+  annotations:
+    description: "Promote approved image to Production environment"
+spec:
+  params:
+  - name: app-name
+    type: string
+    description: "Application name"
+    default: "pacman"
+  - name: image-namespace
+    type: string
+    description: "Namespace for ImageStream"
+    default: "pacman"
+  - name: source-tag
+    type: string
+    description: "Source tag to promote (usually QA tag)"
+    default: "qa"
+  - name: prod-tag
+    type: string
+    description: "Production tag (e.g., prod-v1.0.0)"
+    default: "prod"
+
+  tasks:
+  # Tag image for Production
+  - name: tag-for-prod
+    taskRef:
+      name: tag-image
+    params:
+    - name: imagestream
+      value: $(params.app-name)
+    - name: namespace
+      value: $(params.image-namespace)
+    - name: source-tag
+      value: $(params.source-tag)
+    - name: target-tag
+      value: $(params.prod-tag)
+
+  # Deploy to Production
+  - name: deploy-to-prod
+    taskRef:
+      name: deploy-to-environment
+    runAfter:
+    - tag-for-prod
+    params:
+    - name: app-name
+      value: $(params.app-name)
+    - name: target-namespace
+      value: "prod"
+    - name: image-tag
+      value: $(params.prod-tag)
+    - name: image-namespace
+      value: $(params.image-namespace)

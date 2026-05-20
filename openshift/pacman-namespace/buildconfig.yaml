@@ -1,0 +1,49 @@
+---
+# Purpose: BuildConfig for building Pacman container images using S2I
+# Why: OpenShift's native Source-to-Image strategy - no Dockerfile needed
+# Dependencies: ImageStream (pacman), pipeline triggers this build
+# Build Strategy: S2I with Node.js 18 builder image
+
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: pacman
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/name: pacman
+    app.kubernetes.io/component: build
+  annotations:
+    description: "Builds Pacman application using Source-to-Image with Node.js 18"
+spec:
+  output:
+    to:
+      kind: ImageStreamTag
+      name: pacman:latest
+  source:
+    type: Git
+    git:
+      uri: https://github.com/abass0/pacman
+      ref: main
+    contextDir: /  # Root of repository
+  strategy:
+    type: Source
+    sourceStrategy:
+      from:
+        kind: ImageStreamTag
+        namespace: openshift
+        name: nodejs:18-ubi8  # Red Hat UBI-based Node.js 18 builder
+      env:
+      - name: NPM_MIRROR
+        value: ""  # Use default npm registry
+      - name: NODE_ENV
+        value: "production"
+  resources:
+    limits:
+      cpu: "1"
+      memory: 2Gi
+    requests:
+      cpu: 500m
+      memory: 1Gi
+  runPolicy: Serial  # Only one build at a time
+  triggers: []  # Triggered by pipeline, not automatic

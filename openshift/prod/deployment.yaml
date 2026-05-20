@@ -1,0 +1,140 @@
+---
+# Purpose: Pacman application deployment in PRODUCTION
+# Why: Production-grade deployment with approved, versioned images
+# Dependencies: ImageStream pacman:prod in pacman namespace, MongoDB service
+# Environment: Production - stable releases, persistent data, high availability ready
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pacman
+  namespace: prod
+  labels:
+    app: pacman
+    environment: prod
+    app.kubernetes.io/name: pacman
+    app.kubernetes.io/component: application
+    app.kubernetes.io/part-of: pacman
+    app.kubernetes.io/version: "1.0.0"
+spec:
+  replicas: 3  # Multiple replicas for high availability
+  selector:
+    matchLabels:
+      app: pacman
+      environment: prod
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1  # At least 2 pods always available
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: pacman
+        environment: prod
+        deployment: pacman
+        version: v1
+    spec:
+      containers:
+      - name: pacman
+        # Production uses approved, versioned tag
+        image: image-registry.openshift-image-registry.svc:5000/pacman/pacman:prod
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        env:
+        - name: MONGO_SERVICE_HOST
+          value: mongodb
+        - name: MONGO_SERVICE_PORT
+          value: "27017"
+        - name: MONGO_DATABASE
+          value: pacman
+        - name: MONGO_USE_SSL
+          value: "false"
+        - name: MONGO_VALIDATE_SSL
+          value: "false"
+        - name: NODE_ENV
+          value: production
+        - name: MY_MONGO_PORT
+          value: "27017"
+        - name: MY_NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: MY_POD_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.name
+        - name: MY_POD_NAMESPACE
+          valueFrom:
+            fieldRef:
+              fieldPath: metadata.namespace
+        - name: MY_POD_IP
+          valueFrom:
+            fieldRef:
+              fieldPath: status.podIP
+        - name: ENVIRONMENT
+          value: "PRODUCTION"
+
+        resources:
+          requests:
+            cpu: 500m
+            memory: 512Mi
+          limits:
+            cpu: 2000m
+            memory: 2Gi
+
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 30
+          timeoutSeconds: 5
+          periodSeconds: 10
+          successThreshold: 1
+          failureThreshold: 3
+
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 10
+          timeoutSeconds: 5
+          periodSeconds: 5
+          successThreshold: 1
+          failureThreshold: 3
+
+        # Graceful shutdown
+        lifecycle:
+          preStop:
+            exec:
+              command:
+              - /bin/sh
+              - -c
+              - sleep 15
+
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: ClusterFirst
+
+      # Production: spread pods across nodes
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+          - weight: 100
+            podAffinityTerm:
+              labelSelector:
+                matchExpressions:
+                - key: app
+                  operator: In
+                  values:
+                  - pacman
+                - key: environment
+                  operator: In
+                  values:
+                  - prod
+              topologyKey: kubernetes.io/hostname

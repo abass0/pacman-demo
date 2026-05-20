@@ -1,0 +1,32 @@
+---
+# Purpose: ImageStream to store all Pacman container images
+# Why: OpenShift's native image registry abstraction for image management and promotion
+# Dependencies: pacman namespace
+# Key Feature: Supports multiple tags (latest, dev, qa-v*, prod-v*) for environment promotion
+
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: pacman
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/name: pacman
+    app.kubernetes.io/component: imagestream
+  annotations:
+    description: "Container images for Pacman application across all environments"
+spec:
+  lookupPolicy:
+    local: false  # Images can be referenced from other namespaces
+  tags:
+  - name: latest
+    annotations:
+      description: "Latest build from main branch - auto-deployed to dev"
+      openshift.io/display-name: "Latest Build"
+    from:
+      kind: DockerImage
+      name: pacman:latest
+    importPolicy:
+      scheduled: false
+    referencePolicy:
+      type: Source

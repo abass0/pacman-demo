@@ -1,0 +1,83 @@
+---
+# Purpose: Deploy application to target environment namespace
+# Why: Update deployment with new image and trigger rollout
+# Dependencies: Deployment exists in target namespace, ImageStream with specified tag
+# Cross-Namespace: Pipeline SA must have 'edit' role in target namespace
+
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: deploy-to-environment
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-task
+  annotations:
+    description: "Deploy application to target environment and verify rollout"
+spec:
+  params:
+  - name: app-name
+    type: string
+    description: "Application name"
+    default: "pacman"
+  - name: target-namespace
+    type: string
+    description: "Target namespace (dev, qa, prod)"
+  - name: image-tag
+    type: string
+    description: "Image tag to deploy"
+    default: "latest"
+  - name: image-namespace
+    type: string
+    description: "Namespace where ImageStream exists"
+    default: "pacman"
+  steps:
+  - name: deploy
+    image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+    script: |
+      #!/bin/bash
+      set -e
+
+      APP_NAME="$(params.app-name)"
+      TARGET_NS="$(params.target-namespace)"
+      IMAGE_TAG="$(params.image-tag)"
+      IMAGE_NS="$(params.image-namespace)"
+
+      # Full image reference
+      IMAGE_REF="image-registry.openshift-image-registry.svc:5000/${IMAGE_NS}/${APP_NAME}:${IMAGE_TAG}"
+
+      echo "==============================================="
+      echo "Deploying to environment: ${TARGET_NS}"
+      echo "Application: ${APP_NAME}"
+      echo "Image: ${IMAGE_REF}"
+      echo "==============================================="
+
+      # Check if deployment exists
+      if oc get deployment ${APP_NAME} -n ${TARGET_NS} &>/dev/null; then
+        echo "Deployment exists. Updating image..."
+
+        # Update deployment image
+        oc set image deployment/${APP_NAME} \
+          ${APP_NAME}=${IMAGE_REF} \
+          -n ${TARGET_NS}
+
+        # Trigger rollout
+        oc rollout status deployment/${APP_NAME} -n ${TARGET_NS} --timeout=5m
+
+        echo "Deployment updated successfully"
+      else
+        echo "ERROR: Deployment ${APP_NAME} not found in namespace ${TARGET_NS}"
+        echo "Please ensure deployment manifests are applied first"
+        exit 1
+      fi
+
+      # Verify deployment
+      READY_REPLICAS=$(oc get deployment ${APP_NAME} -n ${TARGET_NS} -o jsonpath='{.status.readyReplicas}')
+      echo "Ready replicas: ${READY_REPLICAS}"
+
+      if [ "${READY_REPLICAS}" -ge 1 ]; then
+        echo "✓ Deployment successful"
+      else
+        echo "✗ Deployment failed - no ready replicas"
+        exit 1
+      fi

@@ -1,0 +1,41 @@
+---
+# Purpose: Extract parameters from GitHub webhook payload
+# Why: Maps JSON fields from webhook to pipeline parameters
+# Dependencies: Used by TriggerTemplate
+# Webhook Fields: repository.url, head_commit.id, repository.name
+
+apiVersion: triggers.tekton.dev/v1beta1
+kind: TriggerBinding
+metadata:
+  name: pacman-github-binding
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-trigger
+  annotations:
+    description: "Extract parameters from GitHub push webhook"
+spec:
+  params:
+  # Git repository URL from webhook payload
+  - name: git-url
+    value: $(body.repository.clone_url)
+
+  # Commit SHA that triggered the webhook
+  - name: git-revision
+    value: $(body.after)
+
+  # Repository name
+  - name: git-repo-name
+    value: $(body.repository.name)
+
+  # Branch reference (refs/heads/main)
+  - name: git-ref
+    value: $(body.ref)
+
+  # Commit message
+  - name: commit-message
+    value: $(body.head_commit.message)
+
+  # Committer name
+  - name: committer-name
+    value: $(body.head_commit.committer.name)

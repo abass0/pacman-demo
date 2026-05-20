@@ -1,0 +1,52 @@
+---
+# Purpose: Trigger BuildConfig and wait for completion
+# Why: S2I build creates container image from source code
+# Dependencies: BuildConfig (pacman), ImageStream (pacman)
+# Strategy: Uses 'oc start-build' to trigger BuildConfig
+
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: build-s2i
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-task
+  annotations:
+    description: "Trigger OpenShift BuildConfig and wait for completion"
+spec:
+  params:
+  - name: buildconfig
+    type: string
+    description: "Name of the BuildConfig to trigger"
+    default: "pacman"
+  - name: namespace
+    type: string
+    description: "Namespace where BuildConfig exists"
+    default: "pacman"
+  steps:
+  - name: trigger-build
+    image: image-registry.openshift-image-registry.svc:5000/openshift/cli:latest
+    script: |
+      #!/bin/bash
+      set -e
+
+      echo "Starting build for BuildConfig: $(params.buildconfig) in namespace: $(params.namespace)"
+
+      # Start the build and capture build name
+      BUILD_NAME=$(oc start-build $(params.buildconfig) -n $(params.namespace) -o name | cut -d'/' -f2)
+
+      echo "Build started: ${BUILD_NAME}"
+      echo "Waiting for build to complete..."
+
+      # Follow build logs
+      oc logs -f build/${BUILD_NAME} -n $(params.namespace)
+
+      # Wait for build completion
+      oc wait --for=condition=Complete build/${BUILD_NAME} -n $(params.namespace) --timeout=15m
+
+      echo "Build completed successfully"
+
+      # Get image digest
+      IMAGE_DIGEST=$(oc get build ${BUILD_NAME} -n $(params.namespace) -o jsonpath='{.status.output.to.imageDigest}')
+      echo "Image digest: ${IMAGE_DIGEST}"

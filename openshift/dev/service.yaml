@@ -1,0 +1,29 @@
+---
+# Purpose: Service for Pacman application in DEV
+# Why: Provides stable network endpoint for pod access
+# Dependencies: Deployment (pacman)
+# Type: ClusterIP - internal only, exposed via Route
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: pacman
+  namespace: dev
+  labels:
+    app: pacman
+    environment: dev
+    app.kubernetes.io/name: pacman
+    app.kubernetes.io/component: service
+  annotations:
+    description: "Pacman application service"
+spec:
+  selector:
+    app: pacman
+    environment: dev
+  ports:
+  - name: http
+    port: 8080
+    targetPort: 8080
+    protocol: TCP
+  type: ClusterIP
+  sessionAffinity: None

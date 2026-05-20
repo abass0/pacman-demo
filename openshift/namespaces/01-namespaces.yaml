@@ -1,0 +1,51 @@
+---
+# Purpose: Create all four namespaces for the demo
+# Why: Separate environments for CI/CD control plane and application environments
+# Dependencies: None - this is the first resource to create
+
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: pacman
+  labels:
+    app: pacman
+    purpose: cicd
+  annotations:
+    openshift.io/description: "CI/CD control plane for Pacman application"
+    openshift.io/display-name: "Pacman CI/CD"
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: dev
+  labels:
+    app: pacman
+    environment: dev
+  annotations:
+    openshift.io/description: "Development environment for Pacman"
+    openshift.io/display-name: "Pacman Development"
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: qa
+  labels:
+    app: pacman
+    environment: qa
+  annotations:
+    openshift.io/description: "QA environment for Pacman"
+    openshift.io/display-name: "Pacman QA"
+
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: prod
+  labels:
+    app: pacman
+    environment: prod
+  annotations:
+    openshift.io/description: "Production environment for Pacman"
+    openshift.io/display-name: "Pacman Production"

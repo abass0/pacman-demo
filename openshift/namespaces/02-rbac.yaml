@@ -1,0 +1,154 @@
+---
+# Purpose: ServiceAccount for pipeline execution
+# Why: Pipelines need identity and RBAC permissions to deploy across namespaces
+# Dependencies: pacman namespace must exist
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: pipeline
+  namespace: pacman
+  annotations:
+    description: "Service account for Tekton pipelines to deploy applications"
+
+---
+# Purpose: Allow pipeline SA to manage deployments in dev namespace
+# Why: Pipeline needs to create/update deployments, trigger rollouts
+# Dependencies: dev namespace, pipeline ServiceAccount
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pipeline-deployer
+  namespace: dev
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit  # OpenShift built-in role with deployment permissions
+subjects:
+- kind: ServiceAccount
+  name: pipeline
+  namespace: pacman
+
+---
+# Purpose: Allow pipeline SA to manage deployments in qa namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pipeline-deployer
+  namespace: qa
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  name: pipeline
+  namespace: pacman
+
+---
+# Purpose: Allow pipeline SA to manage deployments in prod namespace
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: pipeline-deployer
+  namespace: prod
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  name: pipeline
+  namespace: pacman
+
+---
+# Purpose: Allow pipeline SA to pull images from pacman namespace ImageStream
+# Why: Dev/qa/prod deployments need to pull images from the central registry
+# Dependencies: ImageStream in pacman namespace
+
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-puller-dev
+  namespace: pacman
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:image-puller
+subjects:
+- kind: ServiceAccount
+  name: default  # default SA in dev namespace pulls images
+  namespace: dev
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-puller-qa
+  namespace: pacman
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:image-puller
+subjects:
+- kind: ServiceAccount
+  name: default
+  namespace: qa
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-puller-prod
+  namespace: pacman
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:image-puller
+subjects:
+- kind: ServiceAccount
+  name: default
+  namespace: prod
+
+---
+# Purpose: Allow EventListener SA to create PipelineRuns
+# Why: EventListener needs to instantiate pipeline executions from webhooks
+# Dependencies: pacman namespace
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: tekton-triggers-sa
+  namespace: pacman
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tekton-triggers-binding
+  namespace: pacman
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: tekton-triggers-eventlistener-roles
+subjects:
+- kind: ServiceAccount
+  name: tekton-triggers-sa
+  namespace: pacman
+
+---
+# Purpose: Allow EventListener to create PipelineRuns
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tekton-triggers-pipelinerun-creator
+  namespace: pacman
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: edit
+subjects:
+- kind: ServiceAccount
+  name: tekton-triggers-sa
+  namespace: pacman

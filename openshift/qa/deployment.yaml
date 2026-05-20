@@ -1,0 +1,97 @@
+---
+# Purpose: Pacman application deployment in QA environment
+# Why: Testing environment with stable image versions
+# Dependencies: ImageStream pacman:qa in pacman namespace, MongoDB service
+# Environment: QA - versioned builds, ephemeral data
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: pacman
+  namespace: qa
+  labels:
+    app: pacman
+    environment: qa
+    app.kubernetes.io/name: pacman
+    app.kubernetes.io/component: application
+    app.kubernetes.io/part-of: pacman
+spec:
+  replicas: 2  # Multiple replicas for QA testing
+  selector:
+    matchLabels:
+      app: pacman
+      environment: qa
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: pacman
+        environment: qa
+        deployment: pacman
+    spec:
+      containers:
+      - name: pacman
+        # QA uses versioned tag (updated by pipeline)
+        image: image-registry.openshift-image-registry.svc:5000/pacman/pacman:qa
+        imagePullPolicy: Always
+        ports:
+        - name: http
+          containerPort: 8080
+          protocol: TCP
+        env:
+        - name: MONGO_SERVICE_HOST
+          value: mongodb
+        - name: MONGO_SERVICE_PORT
+          value: "27017"
+        - name: MONGO_DATABASE
+          value: pacman
+        - name: MONGO_USE_SSL
+          value: "false"
+        - name: MONGO_VALIDATE_SSL
+          value: "false"
+        - name: NODE_ENV
+          value: production
+        - name: MY_MONGO_PORT
+          value: "27017"
+        - name: MY_NODE_NAME
+          valueFrom:
+            fieldRef:
+              fieldPath: spec.nodeName
+        - name: ENVIRONMENT
+          value: "QA"
+
+        resources:
+          requests:
+            cpu: 200m
+            memory: 256Mi
+          limits:
+            cpu: 1000m
+            memory: 1Gi
+
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 30
+          timeoutSeconds: 5
+          periodSeconds: 10
+          failureThreshold: 3
+
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8080
+            scheme: HTTP
+          initialDelaySeconds: 10
+          timeoutSeconds: 5
+          periodSeconds: 5
+          failureThreshold: 3
+
+      restartPolicy: Always
+      terminationGracePeriodSeconds: 30
+      dnsPolicy: ClusterFirst

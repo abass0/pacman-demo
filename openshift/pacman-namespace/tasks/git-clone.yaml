@@ -1,0 +1,51 @@
+---
+# Purpose: Tekton Task to clone Git repository
+# Why: Pipeline needs source code in a workspace for builds and analysis
+# Dependencies: None - uses Tekton Hub's standard git-clone task pattern
+# Note: This is a simplified version; OpenShift Pipelines includes git-clone from Tekton Hub
+
+apiVersion: tekton.dev/v1beta1
+kind: Task
+metadata:
+  name: git-clone
+  namespace: pacman
+  labels:
+    app: pacman
+    app.kubernetes.io/component: tekton-task
+  annotations:
+    description: "Clone a Git repository to workspace"
+spec:
+  params:
+  - name: url
+    type: string
+    description: "Git repository URL"
+  - name: revision
+    type: string
+    description: "Git revision (branch, tag, commit SHA)"
+    default: "main"
+  - name: subdirectory
+    type: string
+    description: "Subdirectory inside workspace to clone into"
+    default: "source"
+  workspaces:
+  - name: output
+    description: "Workspace where code will be cloned"
+  steps:
+  - name: clone
+    image: gcr.io/tekton-releases/github.com/tektoncd/pipeline/cmd/git-init:v0.40.2
+    script: |
+      #!/bin/sh
+      set -eu
+
+      CHECKOUT_DIR="$(workspaces.output.path)/$(params.subdirectory)"
+
+      echo "Cloning $(params.url) @ $(params.revision) into ${CHECKOUT_DIR}"
+
+      /ko-app/git-init \
+        -url="$(params.url)" \
+        -revision="$(params.revision)" \
+        -path="${CHECKOUT_DIR}"
+
+      cd "${CHECKOUT_DIR}"
+      RESULT_SHA="$(git rev-parse HEAD)"
+      echo "Cloned commit: ${RESULT_SHA}"
